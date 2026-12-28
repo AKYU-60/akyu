@@ -9,3 +9,5 @@
 .claude-flow/security/
 .swarm/
 *.bak-ruflo-mods-*
+.claude-flow/mods/session.json
+.claude-flow/protector-mod/
