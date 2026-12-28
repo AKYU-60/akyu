@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Renard des neiges</title>
+<meta name="claude:search" content="Jeu d'arcade à un bouton : un renard court dans la neige à l'aube, on saute par-dessus rochers, sapins et bonshommes de neige et on attrape des baies. Clavier, souris ou tactile, avec record. Endless runner dans le style du dinosaure de Chrome.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#f6b39c;color:#173b47;font:600 17px/1.4 "Baloo 2",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:12px 16px auto;display:flex;justify-content:space-between;font-size:20px;font-variant-numeric:tabular-nums;pointer-events:none}
+#score{font-size:36px;font-weight:800;line-height:1}
+#menu{position:fixed;inset:13% 16px auto;text-align:center}
+#menu[hidden]{display:none}
+h1{margin:0;font-size:clamp(36px,8vw,52px);font-weight:800;line-height:1.05}
+p{margin:8px auto 16px;max-width:34ch}
+button{min-height:48px;padding:8px 32px;border:0;border-radius:24px;background:#173b47;color:#fff;font:inherit;font-size:19px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Un renard court dans la neige et saute par-dessus des obstacles"></canvas>
+<div id="hud"><span id="score">0</span><span id="best"></span></div>
+<main id="menu">
+  <h1 id="title">Renard des neiges</h1>
+  <p id="msg" role="status">Espace, clic ou doigt pour sauter. Reste appuyé pour sauter plus haut.</p>
+  <button id="go">Jouer</button>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
+const G = 2300, JUMP = 800, FOX = 110, GAP = .95;
+const KINDS = [
+  {n: 'rocher', w: 46, h: 30}, {n: 'sapin', w: 36, h: 58}, {n: 'bonhomme', w: 36, h: 54}
+];
+// Vérifie que tout obstacle est franchissable et qu'on retombe avant le suivant.
+console.assert(JUMP ** 2 / (2 * G) > Math.max(...KINDS.map(k => k.h)) * 1.5 && 2 * JUMP / G < GAP, 'saut mal réglé');
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W, H, floor, k, last = 0, best = 0, on = false, over = 0, s;
+try { best = +localStorage.getItem('renard-record') || 0 } catch {}
+
+const reset = () => s = {t: 0, d: 0, v: 300, y: 0, vy: 0, next: 700, obs: [], berries: [], eaten: 0};
+const score = () => Math.floor(s.d / 40) + s.eaten * 10;
+const showBest = () => $('best').textContent = best ? 'Record ' + best : '';
+
+function size() {
+  const r = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+  c.width = w * r; c.height = h * r;
+  W = Math.max(560, 480 * w / h); H = W * h / w; k = c.width / W; floor = H * .76;
+}
+function start() {
+  reset(); on = true; $('menu').hidden = true; $('go').blur();
+}
+function lose() {
+  on = false; over = performance.now();
+  const p = score(), record = p > best;
+  if (record) { best = p; try { localStorage.setItem('renard-record', p) } catch {} }
+  $('title').textContent = record ? 'Nouveau record !' : 'Aïe !';
+  $('msg').textContent = `${p} points, dont ${s.eaten} baie${s.eaten > 1 ? 's' : ''} à 10 points.`;
+  $('go').textContent = 'Rejouer'; $('menu').hidden = false; showBest();
+}
+function press() {
+  if (on) { if (!s.y) s.vy = JUMP }
+  else if (performance.now() - over > 400) start(); // évite de relancer sans le vouloir
+}
+const release = () => { if (s.vy > 350) s.vy = 350 };
+
+function step(dt) {
+  s.t += dt; s.v = Math.min(640, 300 + s.t * 6); s.d += s.v * dt;
+  if (s.y || s.vy) {
+    s.y += s.vy * dt; s.vy -= G * dt;
+    if (s.y <= 0) s.y = s.vy = 0;
+  }
+  if (s.d + W > s.next) {
+    const o = {...KINDS[Math.random() * KINDS.length | 0], x: s.next};
+    s.obs.push(o);
+    if (Math.random() < .6) s.berries.push({x: o.x, y: 145});
+    s.next += s.v * (GAP + Math.random() * .8) + 60;
+  }
+  const fx = s.d + FOX;
+  s.obs = s.obs.filter(o => o.x > s.d - 80);
+  s.berries = s.berries.filter(b => {
+    const hit = Math.abs(b.x - fx) < 36 && Math.abs(b.y - s.y - 28) < 38;
+    s.eaten += hit; return !hit && b.x > s.d - 80;
+  });
+  // boîte un peu plus petite que le dessin : un frôlement ne tue pas
+  if (s.obs.some(o => Math.abs(o.x - fx) < o.w / 2 + 14 && s.y < o.h - 8)) lose();
+}
+
+const dot = (a, b, r, col, ry = r, rot = 0) => { x.fillStyle = col; x.beginPath(); x.ellipse(a, b, r, ry, rot, 0, 7); x.fill() };
+const poly = (col, ...p) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.fill() };
+const at = (a, b, f) => { x.save(); x.translate(a, b); f(); x.restore() };
+// Répète un motif tous les `gap` pixels, à la vitesse `rate`.
+const layer = (gap, rate, f) => {
+  const off = calm ? 0 : s.d * rate;
+  for (let i = Math.floor(off / gap) - 1; i * gap - off < W + gap; i++) at(i * gap - off, floor, () => f(Math.abs(i * 7919 % 5)));
+};
+const pine = (h, col, lit) => {
+  x.fillStyle = '#5b3a30'; x.fillRect(-h * .05, -h * .15, h * .1, h * .15);
+  for (const [b, t, w] of [[.12, .58, .32], [.36, .8, .25], [.6, 1, .18]]) {
+    poly(col, -h * w, -h * b, 0, -h * t, h * w, -h * b);
+    poly(lit, 0, -h * t, h * w, -h * b, h * w * .35, -h * (b + .07));
+  }
+};
+const draws = {
+  rocher() { poly('#4d6874', -25, 0, -19, -19, -4, -32, 14, -26, 25, 0); poly('#7d98a1', -4, -32, 14, -26, 25, 0, 8, -9); poly('#fff', -19, -19, -4, -32, 14, -26, 6, -21, -3, -24) },
+  sapin() { pine(64, '#0f454c', '#fff') },
+  bonhomme() {
+    dot(0, -15, 18, '#c9dfe8', 16); dot(2, -16, 16, '#fff', 14); dot(0, -40, 13, '#c9dfe8'); dot(1, -41, 11, '#fff');
+    x.fillStyle = '#d43d3d'; x.fillRect(-11, -32, 22, 5); x.fillRect(5, -32, 5, 14);
+    dot(-6, -44, 1.8, '#173b47'); dot(2, -44, 1.8, '#173b47'); poly('#f27a24', -3, -41, -17, -38, -3, -37);
+  }
+};
+function fox() {
+  const air = s.y > 0, r = on && !air ? s.d / 22 : .9, O = '#ee6b26', D = '#c44d1b';
+  dot(0, 2, 30 - Math.min(16, s.y / 8), '#a9cbd8', 5);
+  x.translate(0, -s.y - (on && !air ? Math.abs(Math.sin(r)) * 3 : 0)); x.rotate(air ? -s.vy / 3200 : 0);
+  x.lineCap = 'round'; x.lineWidth = 6;
+  [[-13, 0, D], [11, 2, D], [-9, 3.1, O], [15, 5.1, O]].forEach(([a, ph, col]) => {
+    const g = Math.sin(r + ph) * 10;
+    x.strokeStyle = col; x.beginPath(); x.moveTo(a, -16); x.lineTo(a + g, -3); x.stroke(); dot(a + g + 1, -2, 3.6, '#3a2430', 3);
+  });
+  at(-20, -22, () => { x.rotate(.35 + Math.sin(s.t * 9) * .12); dot(-15, 0, 19, O, 9); dot(-28, 0, 8, '#fff', 6) });
+  dot(0, -22, 24, O, 12); dot(5, -16, 16, '#ffe3cd', 6);
+  poly(D, 16, -41, 18, -56, 27, -43); poly(O, 24, -43, 31, -57, 36, -40);
+  dot(26, -34, 14, O, 12); poly('#fff', 24, -27, 47, -30, 34, -36); dot(47, -31, 3, '#3a2430'); dot(31, -37, 2.3, '#3a2430');
+}
+function draw() {
+  x.setTransform(k, 0, 0, k, 0, 0);
+  const sky = x.createLinearGradient(0, 0, 0, floor);
+  sky.addColorStop(0, '#f39c8f'); sky.addColorStop(1, '#ffe2bd'); x.fillStyle = sky; x.fillRect(0, 0, W, H);
+  dot(W * .78, floor - 175, 46, '#fff4d8');
+  layer(300, .08, n => { const h = 170 + n * 18; poly('#c98fa0', -220, 0, 0, -h, 220, 0); poly('#fbe9e6', -52, -h * .76, 0, -h, 52, -h * .76, 22, -h * .7, 4, -h * .8, -20, -h * .68) });
+  layer(230, .2, n => dot(0, 14, 190, '#8fa9ba', 72 + n * 7));
+  layer(74, .4, n => pine(76 + n * 14, '#78a5b0', '#93bac2'));
+  const snow = x.createLinearGradient(0, floor, 0, H);
+  snow.addColorStop(0, '#fff'); snow.addColorStop(1, '#a8cfde'); x.fillStyle = snow; x.fillRect(0, floor - 8, W, H);
+  layer(170, 1, n => dot(0, 32 + n * 9, 34, '#cfe5ed', 4));
+  for (const o of s.obs) at(o.x - s.d, floor, () => { dot(4, 1, o.w * .7, '#a9cbd8', 5); draws[o.n]() });
+  for (const b of s.berries) at(b.x - s.d, floor - b.y, () => { dot(-5, 3, 7, '#b91f45'); dot(5, 3, 7, '#d82c55'); dot(7, 0, 2, '#fff'); poly('#1d5a5e', 0, -3, -8, -11, 2, -10, 9, -9) });
+  at(FOX, floor, fox);
+  if (!calm) for (let i = 0; i < 45; i++) dot(((i * 137 - s.d * .5 - s.t * 20) % W + W) % W, (i * i * 83 + s.t * (30 + i % 5 * 9)) % H, 1.2 + i % 3 * .7, '#fff');
+}
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000); last = now; // onglet en arrière-plan : le jeu attend
+  if (on) step(dt);
+  $('score').textContent = score(); draw(); requestAnimationFrame(frame);
+}
+
+const jumpKey = e => ['Space', 'ArrowUp', 'Enter'].includes(e.code);
+addEventListener('keydown', e => { if (jumpKey(e) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) press() } });
+addEventListener('keyup', e => { if (jumpKey(e)) release() });
+addEventListener('pointerdown', e => { if (e.target !== $('go')) press() });
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+$('go').addEventListener('click', start);
+addEventListener('resize', size);
+reset(); size(); showBest(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
