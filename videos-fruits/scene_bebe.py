@@ -179,7 +179,7 @@ area((-2.6,4.0,3.4),(0,1.5,0),1.6,210,(1,.80,.60));area((2.8,2.2,2.6),(0,1.4,0),
 S.world=bpy.data.worlds.new('w');S.world.use_nodes=True;bg=S.world.node_tree.nodes.get('Background') or S.world.node_tree.nodes.new('ShaderNodeBackground');bg.inputs[0].default_value=(.10,.14,.2,1);bg.inputs[1].default_value=.5
 cd=bpy.data.cameras.new('c');cam=bpy.data.objects.new('c',cd);C.objects.link(cam);S.camera=cam;cam.location=B((.12,A['cy'],A['cz']));cam.rotation_euler=(Vector(B((0,A['ty'],0)))-cam.location).to_track_quat('-Z','Y').to_euler()
 cd.sensor_fit='VERTICAL';cd.sensor_height=36;cd.lens=60;cd.dof.use_dof=True;cd.dof.focus_distance=A['cz']-.75;cd.dof.aperture_fstop=.9
-r_=S.render;r_.engine='CYCLES';r_.resolution_x=W;r_.resolution_y=H;r_.filepath=OUT;r_.image_settings.file_format='PNG'
+r_=S.render;r_.engine='CYCLES';r_.resolution_x=W;r_.resolution_y=H;r_.filepath=OUT;r_.image_settings.file_format='JPEG';r_.image_settings.quality=98
 c=S.cycles;c.device=DEVICE;c.seed=1;c.samples=SPP;c.use_adaptive_sampling=True;c.adaptive_threshold=.03;c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE';c.max_bounces=6;c.sample_clamp_indirect=6
 S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=.2
 t=time.time();bpy.ops.render.render(write_still=True);print('RENDER %.1fs'%(time.time()-t))
