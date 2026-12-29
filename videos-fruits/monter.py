@@ -2,8 +2,9 @@
 import bpy, sys, os, json, glob, shutil, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); film, w0, sortie = sys.argv[sys.argv.index("--") + 1:][:3]
 D = os.path.join(HERE, film); src = os.path.join(D, "img" + w0); tmp = os.path.join(D, "montage"); os.makedirs(tmp, exist_ok=True); W, H = 1080, 1920
+if os.name == "nt": import ctypes; ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)   # pas de veille tant que ce programme tourne
 ov = json.load(open(os.path.join(D, "ov.json"))); meta = json.load(open(os.path.join(D, "meta.json"))); base = json.load(open(os.path.join(D, "scenes.json"))); N = len(ov)
-have = sorted(int(os.path.basename(p)[:5]) for p in glob.glob(os.path.join(src, "*.png")))
+have = sorted(int(os.path.basename(p)[:5]) for p in glob.glob(os.path.join(src, "*.jpg")))
 if not have or have[0] > 1: raise SystemExit("images manquantes")
 def lit(p):
     im = bpy.data.images.load(p); im.colorspace_settings.name = "Non-Color"
@@ -15,10 +16,10 @@ cur = None; cache = {}; k = 0; gx = lambda a: a
 for f in range(N):
     while k + 1 < len(have) and have[k + 1] <= f: k += 1
     out = os.path.join(tmp, f"{f:05d}.jpg")
-    if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(os.path.join(src, f"{have[k]:05d}.png")): continue
+    if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(os.path.join(src, f"{have[k]:05d}.jpg")): continue
     t = f / 24; si = next((i for i, s in enumerate(base) if t < s[1]), len(base) - 1)
     if cur != have[k]:
-        a = lit(os.path.join(src, f"{have[k]:05d}.png"))[..., :3]; cur = have[k]
+        a = lit(os.path.join(src, f"{have[k]:05d}.jpg"))[..., :3]; cur = have[k]
         q = a[::8, ::8]; q = np.clip(q - .72, 0, 1)                                   # leger halo autour des lumieres
         for ax in (0, 1):
             for _ in range(3): q = sum(np.roll(q, s, ax) for s in range(-5, 6)) / 11

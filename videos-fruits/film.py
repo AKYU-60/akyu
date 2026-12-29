@@ -2,6 +2,7 @@
 Les images deja calculees sont gardees : on peut arreter et relancer."""
 import bpy, sys, os, json, gzip, time, base64, traceback
 import numpy as np
+if os.name == "nt": import ctypes; ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)   # pas de veille tant que ce programme tourne
 from math import *
 from mathutils import Vector, Matrix
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -248,7 +249,7 @@ def build(si):
     S.world = bpy.data.worlds.new("w"); S.world.use_nodes = True; bg = S.world.node_tree.nodes.get("Background") or S.world.node_tree.nodes.new("ShaderNodeBackground")
     col, st = dict(street=((.02, .03, .075), .7), past=((.5, .6, .75), .55), apt=((.24, .17, .13), .55), mairie=((.30, .24, .17), .6), portes=((.30, .24, .17), .5), resto=((.20, .11, .08), .5), maison=((.42, .60, .85), .75)).get(next(iter(sets - {"gym"}), ""), ((.10, .14, .2), .6)); bg.inputs[0].default_value = (*col, 1); bg.inputs[1].default_value = st
     cd = bpy.data.cameras.new("c"); CAM = bpy.data.objects.new("c", cd); C.objects.link(CAM); S.camera = CAM; cd.sensor_fit = "VERTICAL"; cd.lens_unit = "FOV"; cd.angle = radians(32); cd.dof.use_dof = True; cd.dof.aperture_fstop = 1.6
-    r = S.render; r.engine = "CYCLES"; r.resolution_x = W; r.resolution_y = H; r.image_settings.file_format = "PNG"; r.use_persistent_data = True; c = S.cycles; c.device = dev; c.samples = SPP; c.use_adaptive_sampling = True; c.adaptive_threshold = .03; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.max_bounces = 6; c.sample_clamp_indirect = 5
+    r = S.render; r.engine = "CYCLES"; r.resolution_x = W; r.resolution_y = H; r.image_settings.file_format = "JPEG"; r.image_settings.quality = 98; r.use_persistent_data = True; c = S.cycles; c.device = dev; c.samples = SPP; c.use_adaptive_sampling = True; c.adaptive_threshold = .04; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_use_gpu = dev == "GPU"; c.max_bounces = 6; c.sample_clamp_indirect = 5
     S.view_settings.view_transform = "AgX"; S.view_settings.look = "AgX - Medium High Contrast"; S.view_settings.exposure = .5 if "street" in sets else .1 if sets & {"past", "maison"} else .25
     return dev
 
@@ -303,8 +304,8 @@ def liste(s):
     return [int(x) for x in s.split(",")]
 try:
     os.makedirs(out, exist_ok=True); cur = None; fin = time.time() + float(os.environ.get("MAXI", 1e9))
-    for f in liste(spec):
-        p = os.path.join(out, f"{f:05d}.png")
+    for f in (x for x in liste(spec) if x < len(FR)):
+        p = os.path.join(out, f"{f:05d}.jpg")
         if os.path.exists(p): continue
         if time.time() > fin: log("PAUSE"); break
         t0 = time.time()
